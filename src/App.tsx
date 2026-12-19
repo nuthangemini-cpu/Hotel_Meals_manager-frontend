@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import { HotelProvider, useHotel } from './context/HotelContext';
 import { LoginScreen, SessionExpiredOverlay } from './components/auth/AuthScreens';
@@ -83,9 +83,35 @@ function NotFoundPage({ onBack }: { onBack: () => void }) {
   );
 }
 
+const MODULE_PAGE_TITLES: Record<string, string> = {
+  dashboard: 'Dashboard',
+  billing: 'POS Billing',
+  overview: 'Business Overview',
+  expenses: 'Expenses',
+  invoices: 'Supplier Invoices',
+  staff: 'Staff & Payroll',
+  suppliers: 'Suppliers',
+  reports: 'Reports',
+  forecast: '7-Day Forecast',
+  audit: 'Audit Trail',
+  settings: 'Settings',
+};
+
 function AppShell() {
   const { isAuthenticated, isLoading, isSessionExpired, isNotFoundRoute, activeModule, setActiveModule, role } =
     useHotel();
+
+  useEffect(() => {
+    if (isNotFoundRoute) {
+      document.title = 'Page Not Found | DineDesk – Hotel Meals Manager';
+    } else if (!isAuthenticated) {
+      document.title = 'DineDesk | Hotel Meals Manager – Restaurant POS & Operations Management';
+    } else {
+      const roleLabel = role === 'owner' ? 'Owner' : 'Staff';
+      const moduleLabel = MODULE_PAGE_TITLES[activeModule] || 'Workspace';
+      document.title = `${moduleLabel} (${roleLabel}) | DineDesk – Hotel Meals Manager`;
+    }
+  }, [isAuthenticated, isNotFoundRoute, activeModule, role]);
 
   if (isLoading) {
     return (
