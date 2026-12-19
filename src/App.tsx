@@ -15,6 +15,53 @@ import { AuditTrailModule } from './components/audit/AuditTrailModule';
 import { SettingsModule } from './components/settings/SettingsModule';
 import { NotificationToastContainer } from './components/common/CommonWidgets';
 
+class ModuleErrorBoundary extends React.Component<
+  { children: React.ReactNode; resetKey: string; onRecover: () => void },
+  { hasError: boolean; message: string }
+> {
+  constructor(props: { children: React.ReactNode; resetKey: string; onRecover: () => void }) {
+    super(props);
+    this.state = { hasError: false, message: '' };
+  }
+
+  static getDerivedStateFromError(error: Error) {
+    return { hasError: true, message: error?.message || 'Unexpected rendering error' };
+  }
+
+  componentDidUpdate(prevProps: { resetKey: string }) {
+    if (prevProps.resetKey !== this.props.resetKey && this.state.hasError) {
+      this.setState({ hasError: false, message: '' });
+    }
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="bg-white border border-[#DCE7E3] rounded-2xl p-8 text-center space-y-3">
+          <p className="text-xs font-semibold uppercase tracking-wider text-[#E16D65]">
+            Module Render Error
+          </p>
+          <h3 className="font-display text-lg font-bold text-[#172B3A]">
+            Unable to display this module
+          </h3>
+          <p className="text-sm text-[#7B8790]">{this.state.message}</p>
+          <button
+            type="button"
+            onClick={() => {
+              this.setState({ hasError: false, message: '' });
+              this.props.onRecover();
+            }}
+            className="inline-flex items-center justify-center px-4 py-2 rounded-xl bg-[#168C78] text-white text-sm font-semibold hover:bg-[#127564] cursor-pointer"
+          >
+            Return to Dashboard
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 function NotFoundPage({ onBack }: { onBack: () => void }) {
   return (
     <div className="min-h-screen bg-[#F5F9F8] flex items-center justify-center p-6">
@@ -118,7 +165,12 @@ function AppShell() {
             exit={{ opacity: 0 }}
             transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
           >
-            {renderModule()}
+            <ModuleErrorBoundary
+              resetKey={activeModule}
+              onRecover={() => setActiveModule('dashboard')}
+            >
+              {renderModule()}
+            </ModuleErrorBoundary>
           </motion.div>
         </AnimatePresence>
       </DashboardLayout>

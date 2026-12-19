@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { QRCodeSVG } from 'qrcode.react';
 import {
@@ -31,7 +31,7 @@ import type {
 } from '../../types/domain';
 import CountUp from '../reactbits/CountUp';
 import { GlareHover } from '../reactbits/GlareHover';
-import { FilterDropdown, SearchBar, StatusBadge } from '../common/CommonWidgets';
+import { EmptyState, FilterDropdown, SearchBar, StatusBadge } from '../common/CommonWidgets';
 import { DataTable, type TableColumn } from '../tables/DataTable';
 import {
   Button,
@@ -66,15 +66,17 @@ export function BillingModule() {
 
   // POS State
   const [serviceType, setServiceType] = useState<ServiceType>('table');
-  const firstTable = db.locations.find((l) => l.service_type === 'table')!;
-  const [selectedLocationId, setSelectedLocationId] = useState<string>(firstTable.id);
+  const firstTable = db.locations.find((l) => l.service_type === 'table') ?? db.locations[0];
+  const [selectedLocationId, setSelectedLocationId] = useState<string>(firstTable?.id ?? '');
   const [guestName, setGuestName] = useState<string>('Walk-in Guest');
   const [guestCount, setGuestCount] = useState<number>(2);
   const [mealPeriod, setMealPeriod] = useState<MealPeriod>(inferMealPeriod());
   const [cartItems, setCartItems] = useState<ActiveOrderItem[]>(() => {
+    if (!firstTable?.id) return [];
     const parked = db.active_orders.find((o) => o.location_id === firstTable.id);
     return parked ? parked.items : [];
   });
+  const [isSettling, setIsSettling] = useState<boolean>(false);
   const [discountType, setDiscountType] = useState<'percent' | 'flat'>('percent');
   const [discountValue, setDiscountValue] = useState<number>(0);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('UPI');
@@ -107,6 +109,12 @@ export function BillingModule() {
 
   const selectedLocation =
     db.locations.find((l) => l.id === selectedLocationId) || locationsOfMode[0];
+
+  useEffect(() => {
+    if (!selectedLocationId && locationsOfMode[0]) {
+      setSelectedLocationId(locationsOfMode[0].id);
+    }
+  }, [selectedLocationId, locationsOfMode]);
 
   const selectLocation = (locationId: string) => {
     const loc = db.locations.find((l) => l.id === locationId);
@@ -211,6 +219,7 @@ export function BillingModule() {
   };
 
   const handleSettleAndPrint = async () => {
+    if (isSettling) return;
     if (!selectedLocation || cartItems.length === 0) {
       notify({
         type: 'warning',
@@ -219,6 +228,7 @@ export function BillingModule() {
       });
       return;
     }
+    setIsSettling(true);
     try {
       const created = await settleBill({
         location_id: selectedLocation.id,
@@ -237,6 +247,8 @@ export function BillingModule() {
       setReceiptBill(created);
     } catch {
       // Error toast is displayed by HotelContext
+    } finally {
+      setIsSettling(false);
     }
   };
 
@@ -543,6 +555,17 @@ export function BillingModule() {
             </div>
 
             {/* Menu Grid (MotionSites Food & Drink card craft + React Bits GlareHover) */}
+            {filteredMenu.length === 0 ? (
+              <EmptyState
+                icon={UtensilsCrossed}
+                title={db.menu_items.length === 0 ? 'No menu items available yet' : 'No matching dishes'}
+                description={
+                  db.menu_items.length === 0
+                    ? 'Add dishes in Settings → Menu Management to start billing.'
+                    : 'Try clearing your search or category filter.'
+                }
+              />
+            ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3.5">
               {filteredMenu.map((item) => {
                 const inCart = cartItems.find((c) => c.menu_item_id === item.id);
@@ -666,6 +689,7 @@ export function BillingModule() {
                 );
               })}
             </div>
+            )}
           </div>
 
           {/* RIGHT: Active Order Ticket & Settlement */}
@@ -677,7 +701,7 @@ export function BillingModule() {
                   {serviceType === 'room_service' ? 'In-Room Dining Folio' : 'Restaurant Table Ticket'}
                 </p>
                 <p className="font-mono text-base font-bold text-white truncate">
-                  {selectedLocation?.code} · {selectedLocation?.label}
+                  {selectedLocation ? `${selectedLocation.code} · ${selectedLocation.label}` : 'No location selected'}
                 </p>
               </div>
               <button
@@ -948,7 +972,7 @@ export function BillingModule() {
 
             {/* Primary Actions */}
             <div className="grid grid-cols-2 gap-2">
-              <Button variant="outline" onClick={handleParkOrder}>
+              <Button variant="outline" disabled={!selectedLocation} onClick={handleParkOrder}>
                 <PauseCircle className="w-4 h-4" />
                 Hold Order
               </Button>
@@ -964,11 +988,11 @@ export function BillingModule() {
             <Button
               className="w-full"
               size="lg"
-              disabled={cartItems.length === 0}
+              disabled={!selectedLocation || cartItems.length === 0 || isSettling}
               onClick={handleSettleAndPrint}
             >
               <CheckCircle2 className="w-4 h-4" />
-              Settle &amp; Print Bill
+              {isSettling ? 'Settling Bill...' : 'Settle & Print Bill'}
             </Button>
             </div>
           </div>
