@@ -17,7 +17,7 @@ import {
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { useHotel } from '../../context/HotelContext';
-import { HERO_DINING_IMAGE } from '../../data/seedData';
+import { HERO_DINING_IMAGE } from '../../lib/assets';
 import { pinCodeSchema } from '../../lib/schemas';
 import type { UserRole } from '../../types/domain';
 import { FadeContent } from '../reactbits/FadeContent';
@@ -115,8 +115,9 @@ export function LoginScreen() {
   const prefersReduced = useReducedMotion();
   const savedPref = useRef<SavedLoginPref>(loadLoginPreference()).current;
 
+  const isDevDemoMode = import.meta.env.DEV;
   const [showPin, setShowPin] = useState(false);
-  const [showDemoHints, setShowDemoHints] = useState(true);
+  const [showDemoHints, setShowDemoHints] = useState(isDevDemoMode);
   const [setupOpen, setSetupOpen] = useState(false);
   const [authError, setAuthError] = useState<string | undefined>();
   const [shakeCount, setShakeCount] = useState(0);
@@ -524,23 +525,25 @@ export function LoginScreen() {
                     <span className="text-[13px] font-medium text-[#263746]">Remember me</span>
                   </label>
 
-                  <button
-                    type="button"
-                    onClick={() => setShowDemoHints((v) => !v)}
-                    className="inline-flex items-center gap-1.5 text-xs font-medium text-[#7B8790] hover:text-[#172B3A] transition-colors cursor-pointer"
-                  >
-                    {showDemoHints ? (
-                      <>
-                        <EyeOff className="w-3.5 h-3.5" />
-                        Hide demo PIN
-                      </>
-                    ) : (
-                      <>
-                        <Eye className="w-3.5 h-3.5" />
-                        Show demo PIN
-                      </>
-                    )}
-                  </button>
+                  {isDevDemoMode && (
+                    <button
+                      type="button"
+                      onClick={() => setShowDemoHints((v) => !v)}
+                      className="inline-flex items-center gap-1.5 text-xs font-medium text-[#7B8790] hover:text-[#172B3A] transition-colors cursor-pointer"
+                    >
+                      {showDemoHints ? (
+                        <>
+                          <EyeOff className="w-3.5 h-3.5" />
+                          Hide demo PIN
+                        </>
+                      ) : (
+                        <>
+                          <Eye className="w-3.5 h-3.5" />
+                          Show demo PIN
+                        </>
+                      )}
+                    </button>
+                  )}
                 </div>
 
                 {/* Submit Button with Loading State */}
@@ -565,9 +568,9 @@ export function LoginScreen() {
                 </Button>
               </form>
 
-              {/* Clean Hairline Demo Credentials Helper */}
+              {/* Clean Hairline Demo Credentials Helper (Development only) */}
               <AnimatePresence initial={false}>
-                {showDemoHints && (
+                {isDevDemoMode && showDemoHints && (
                   <motion.div
                     initial={prefersReduced ? false : { opacity: 0, height: 0 }}
                     animate={{ opacity: 1, height: 'auto' }}
@@ -693,11 +696,18 @@ export function SessionExpiredOverlay() {
           </h2>
           <p className="text-[13px] font-normal text-[#7B8790] mt-1.5 mb-6">
             Re-enter the {role === 'owner' ? 'Business Owner' : 'Billing Staff'} PIN to resume{' '}
-            {db.settings.hotel_name} (Demo PIN:{' '}
-            <span className="font-mono font-bold text-[#168C78] tabular-nums">
-              {expectedDemoPin}
-            </span>
-            ).
+            {db.settings.hotel_name}
+            {import.meta.env.DEV && (
+              <>
+                {' '}
+                (Demo PIN:{' '}
+                <span className="font-mono font-bold text-[#168C78] tabular-nums">
+                  {expectedDemoPin}
+                </span>
+                )
+              </>
+            )}
+            .
           </p>
         </div>
 

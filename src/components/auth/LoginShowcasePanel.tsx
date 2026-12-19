@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { ChefHat, Sparkles } from 'lucide-react';
-import { HERO_DINING_IMAGE } from '../../data/seedData';
+import { HERO_DINING_IMAGE } from '../../lib/assets';
 import { BlurText } from '../reactbits/BlurText';
 import CountUp from '../reactbits/CountUp';
 import { DotGrid } from '../reactbits/DotGrid';

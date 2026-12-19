@@ -15,8 +15,30 @@ import { AuditTrailModule } from './components/audit/AuditTrailModule';
 import { SettingsModule } from './components/settings/SettingsModule';
 import { NotificationToastContainer } from './components/common/CommonWidgets';
 
+function NotFoundPage({ onBack }: { onBack: () => void }) {
+  return (
+    <div className="min-h-screen bg-[#F5F9F8] flex items-center justify-center p-6">
+      <div className="max-w-md w-full bg-white border border-[#DCE7E3] rounded-2xl p-8 text-center shadow-sm space-y-4">
+        <p className="text-xs font-semibold uppercase tracking-wider text-[#168C78]">404 · Page Not Found</p>
+        <h1 className="font-display text-2xl font-bold text-[#172B3A]">Route does not exist</h1>
+        <p className="text-sm text-[#7B8790]">
+          The requested page was not found in Hotel Meals Manager.
+        </p>
+        <button
+          type="button"
+          onClick={onBack}
+          className="inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-[#168C78] text-white text-sm font-semibold hover:bg-[#127564] transition-colors cursor-pointer"
+        >
+          Return to Application
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function AppShell() {
-  const { isAuthenticated, isLoading, isSessionExpired, activeModule, role } = useHotel();
+  const { isAuthenticated, isLoading, isSessionExpired, isNotFoundRoute, activeModule, setActiveModule, role } =
+    useHotel();
 
   if (isLoading) {
     return (
@@ -26,6 +48,24 @@ function AppShell() {
           <p className="text-sm font-medium text-[#263746]">Connecting to Hotel Meals Manager...</p>
         </div>
       </div>
+    );
+  }
+
+  if (isNotFoundRoute) {
+    return (
+      <>
+        <NotFoundPage
+          onBack={() => {
+            if (isAuthenticated && role) {
+              setActiveModule('dashboard');
+            } else {
+              window.history.pushState(null, '', '/login');
+              window.dispatchEvent(new PopStateEvent('popstate'));
+            }
+          }}
+        />
+        <NotificationToastContainer />
+      </>
     );
   }
 

@@ -81,6 +81,7 @@ interface HotelContextValue {
   isAuthenticated: boolean;
   isLoading: boolean;
   isSessionExpired: boolean;
+  isNotFoundRoute: boolean;
   activeModule: AppModuleId;
   setActiveModule: (module: AppModuleId) => void;
   globalSearchQuery: string;
@@ -190,6 +191,35 @@ interface HotelContextValue {
 }
 
 const OWNER_ONLY_MODULES: AppModuleId[] = ['overview', 'reports', 'forecast', 'audit', 'settings'];
+const ALL_MODULES: AppModuleId[] = [
+  'dashboard',
+  'billing',
+  'overview',
+  'expenses',
+  'invoices',
+  'staff',
+  'suppliers',
+  'reports',
+  'forecast',
+  'audit',
+  'settings',
+];
+
+function parseAppPath(pathname: string):
+  | { kind: 'root' }
+  | { kind: 'module'; pathRole: UserRole; module: AppModuleId }
+  | { kind: 'not_found' } {
+  const clean = pathname.replace(/\/+$/, '') || '/';
+  if (clean === '/' || clean === '/login') return { kind: 'root' };
+  const parts = clean.slice(1).split('/');
+  if (parts.length === 2 && (parts[0] === 'owner' || parts[0] === 'staff')) {
+    const mod = parts[1] as AppModuleId;
+    if (ALL_MODULES.includes(mod)) {
+      return { kind: 'module', pathRole: parts[0], module: mod };
+    }
+  }
+  return { kind: 'not_found' };
+}
 
 const HotelContext = createContext<HotelContextValue | null>(null);
 
@@ -198,6 +228,9 @@ export function HotelProvider({ children }: { children: React.ReactNode }) {
   const [role, setRole] = useState<UserRole | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isSessionExpired, setIsSessionExpired] = useState(false);
+  const [isNotFoundRoute, setIsNotFoundRoute] = useState<boolean>(
+    () => parseAppPath(window.location.pathname).kind === 'not_found'
+  );
   const [activeModule, setActiveModuleState] = useState<AppModuleId>('dashboard');
   const [globalSearchQuery, setGlobalSearchQuery] = useState('');
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
@@ -309,9 +342,28 @@ export function HotelProvider({ children }: { children: React.ReactNode }) {
         }
         const me = await authApi.me().catch(() => null);
         if (mounted && me?.user) {
-          setRole(me.user.role);
+          const userRole = me.user.role;
+          setRole(userRole);
           setIsSessionExpired(me.is_locked);
-          await hydrateWorkspace(me.user.role);
+          const parsed = parseAppPath(window.location.pathname);
+          if (parsed.kind === 'module') {
+            if (
+              parsed.pathRole !== userRole ||
+              (userRole === 'staff' && OWNER_ONLY_MODULES.includes(parsed.module))
+            ) {
+              setActiveModuleState('dashboard');
+              setIsNotFoundRoute(false);
+              window.history.replaceState(null, '', `/${userRole}/dashboard`);
+            } else {
+              setActiveModuleState(parsed.module);
+              setIsNotFoundRoute(false);
+            }
+          } else if (parsed.kind === 'root') {
+            setActiveModuleState('dashboard');
+            setIsNotFoundRoute(false);
+            window.history.replaceState(null, '', `/${userRole}/dashboard`);
+          }
+          await hydrateWorkspace(userRole);
         }
       } catch (err) {
         if (mounted) {
@@ -334,6 +386,33 @@ export function HotelProvider({ children }: { children: React.ReactNode }) {
     return () => setOnUnauthorizedHandler(null);
   }, []);
 
+  // Browser back/forward navigation sync
+  useEffect(() => {
+    const onPopState = () => {
+      const parsed = parseAppPath(window.location.pathname);
+      if (parsed.kind === 'not_found') {
+        setIsNotFoundRoute(true);
+        return;
+      }
+      setIsNotFoundRoute(false);
+      if (!role) return;
+      if (parsed.kind === 'root') {
+        setActiveModuleState('dashboard');
+        window.history.replaceState(null, '', `/${role}/dashboard`);
+      } else if (
+        parsed.pathRole !== role ||
+        (role === 'staff' && OWNER_ONLY_MODULES.includes(parsed.module))
+      ) {
+        setActiveModuleState('dashboard');
+        window.history.replaceState(null, '', `/${role}/dashboard`);
+      } else {
+        setActiveModuleState(parsed.module);
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [role]);
+
   const setActiveModule = useCallback(
     (module: AppModuleId) => {
       if (role === 'staff' && OWNER_ONLY_MODULES.includes(module)) {
@@ -344,7 +423,14 @@ export function HotelProvider({ children }: { children: React.ReactNode }) {
         });
         return;
       }
+      setIsNotFoundRoute(false);
       setActiveModuleState(module);
+      if (role) {
+        const targetPath = `/${role}/${module}`;
+        if (window.location.pathname !== targetPath) {
+          window.history.pushState(null, '', targetPath);
+        }
+      }
     },
     [role, notify]
   );
@@ -381,7 +467,9 @@ export function HotelProvider({ children }: { children: React.ReactNode }) {
         await hydrateWorkspace(res.user.role);
         setRole(res.user.role);
         setIsSessionExpired(false);
+        setIsNotFoundRoute(false);
         setActiveModuleState('dashboard');
+        window.history.pushState(null, '', `/${res.user.role}/dashboard`);
         notify({
           type: 'success',
           title: `Signed in as ${res.user.display_name || (res.user.role === 'owner' ? 'Business Owner' : 'Billing Staff')}`,
@@ -423,8 +511,10 @@ export function HotelProvider({ children }: { children: React.ReactNode }) {
     }
     setRole(null);
     setIsSessionExpired(false);
+    setIsNotFoundRoute(false);
     setActiveModuleState('dashboard');
     setGlobalSearchQuery('');
+    window.history.pushState(null, '', '/login');
     setDb((prev) => ({ ...createEmptyDatabase(), settings: { ...createEmptyDatabase().settings, hotel_name: prev.settings.hotel_name, pin_configured: prev.settings.pin_configured } }));
   }, []);
 
@@ -924,6 +1014,7 @@ export function HotelProvider({ children }: { children: React.ReactNode }) {
       isAuthenticated: role !== null,
       isLoading,
       isSessionExpired,
+      isNotFoundRoute,
       activeModule,
       setActiveModule,
       globalSearchQuery,
@@ -965,6 +1056,7 @@ export function HotelProvider({ children }: { children: React.ReactNode }) {
       role,
       isLoading,
       isSessionExpired,
+      isNotFoundRoute,
       activeModule,
       setActiveModule,
       globalSearchQuery,

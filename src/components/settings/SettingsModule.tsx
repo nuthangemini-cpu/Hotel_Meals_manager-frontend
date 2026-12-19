@@ -551,29 +551,31 @@ export function SettingsModule() {
             </Button>
           </SpotlightCard>
 
-          <SpotlightCard
-            theme="light"
-            spotlightColor="#E16D65"
-            intensity={0.1}
-            borderGlow={0.45}
-            className="p-5 flex flex-col justify-between space-y-4"
-          >
-            <div>
-              <div className="flex items-center gap-2">
-                <RotateCcw className="w-4.5 h-4.5 text-[#E16D65]" />
-                <h3 className="font-sans text-[15px] font-semibold text-[#172B3A]">
-                  Reset Demo Data
-                </h3>
+          {import.meta.env.DEV && (
+            <SpotlightCard
+              theme="light"
+              spotlightColor="#E16D65"
+              intensity={0.1}
+              borderGlow={0.45}
+              className="p-5 flex flex-col justify-between space-y-4"
+            >
+              <div>
+                <div className="flex items-center gap-2">
+                  <RotateCcw className="w-4.5 h-4.5 text-[#E16D65]" />
+                  <h3 className="font-sans text-[15px] font-semibold text-[#172B3A]">
+                    Reset Demo Data
+                  </h3>
+                </div>
+                <p className="text-[13px] font-normal text-[#7B8790] mt-2 leading-relaxed">
+                  Development helper for resetting demo dataset via backend management command.
+                </p>
               </div>
-              <p className="text-[13px] font-normal text-[#7B8790] mt-2 leading-relaxed">
-                Restores The Cedar Leaf Hotel &amp; Bistro dataset back to its clean 14-day initial demonstration state.
-              </p>
-            </div>
-            <Button variant="danger" onClick={() => setResetConfirmOpen(true)}>
-              <RotateCcw className="w-4 h-4" />
-              Reset to Demo Dataset
-            </Button>
-          </SpotlightCard>
+              <Button variant="danger" onClick={() => setResetConfirmOpen(true)}>
+                <RotateCcw className="w-4 h-4" />
+                Reset to Demo Dataset
+              </Button>
+            </SpotlightCard>
+          )}
         </div>
       )}
 

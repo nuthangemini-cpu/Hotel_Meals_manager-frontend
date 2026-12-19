@@ -18,11 +18,11 @@ import {
   Wallet,
 } from 'lucide-react';
 import { useHotel } from '../../context/HotelContext';
-import { buildSevenDayForecast, computePeriodFinancials } from '../../lib/financeEngine';
+import { computePeriodFinancials } from '../../lib/financeEngine';
 import { addDaysISO, formatDisplayDate, formatINR, toISODate } from '../../lib/formatters';
 import { forecastApi } from '../../services/api/forecastApi';
 import type { ForecastDay } from '../../types/domain';
-import { ChartCard, StatCard } from '../common/CommonWidgets';
+import { ChartCard, EmptyState, StatCard } from '../common/CommonWidgets';
 import { BlurText } from '../reactbits/BlurText';
 
 export function ForecastModule() {
@@ -31,9 +31,13 @@ export function ForecastModule() {
   const [apiForecast, setApiForecast] = useState<ForecastDay[] | null>(null);
   const [confidenceStatus, setConfidenceStatus] = useState<string>('historical_baseline');
   const [activeDaysCount, setActiveDaysCount] = useState<number>(0);
+  const [loadingForecast, setLoadingForecast] = useState<boolean>(true);
+  const [forecastError, setForecastError] = useState<string | null>(null);
 
   useEffect(() => {
     let mounted = true;
+    setLoadingForecast(true);
+    setForecastError(null);
     forecastApi
       .getSevenDayForecast()
       .then((res) => {
@@ -42,22 +46,52 @@ export function ForecastModule() {
         setConfidenceStatus(res.confidence_status);
         setActiveDaysCount(res.historical_active_days);
       })
-      .catch(() => {
-        // Keep preview calculation if backend forecast call fails
+      .catch((err) => {
+        if (!mounted) return;
+        setForecastError(err instanceof Error ? err.message : 'Unable to load 7-day forecast.');
+        setApiForecast([]);
+      })
+      .finally(() => {
+        if (mounted) setLoadingForecast(false);
       });
     return () => {
       mounted = false;
     };
   }, [db.bills.length, db.expenses.length]);
 
-  const forecast = useMemo(
-    () => apiForecast ?? buildSevenDayForecast(db, todayISO),
-    [apiForecast, db, todayISO]
-  );
+  const forecast = apiForecast ?? [];
   const trailingHistory = useMemo(
     () => computePeriodFinancials(db, addDaysISO(todayISO, -6), todayISO, false),
     [db, todayISO]
   );
+
+  if (loadingForecast) {
+    return (
+      <div className="py-16 text-center text-sm text-[#7B8790]">
+        Loading 7-day financial forecast from backend...
+      </div>
+    );
+  }
+
+  if (forecastError) {
+    return (
+      <EmptyState
+        icon={TrendingUp}
+        title="Forecast unavailable"
+        description={forecastError}
+      />
+    );
+  }
+
+  if (forecast.length === 0 || confidenceStatus === 'insufficient_data') {
+    return (
+      <EmptyState
+        icon={CalendarClock}
+        title="No forecast data available yet"
+        description="Record completed bills to generate 7-day sales, expense, and profit projections from real historical data."
+      />
+    );
+  }
 
   const tomorrow = forecast[0];
   const weekSalesTotal = forecast.reduce((s, d) => s + d.expected_sales, 0);
