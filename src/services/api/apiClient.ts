@@ -1,6 +1,14 @@
 export function normalizeApiBaseUrl(raw?: string): string {
-  const cleaned = (raw || '').trim().replace(/\/+$/, '');
+  let cleaned = (raw || '').trim().replace(/\/+$/, '');
   if (!cleaned) return '/api/v1';
+
+  // If a hostname was provided without a scheme (e.g. "hotelmealsmanager-backend-production.up.railway.app"),
+  // prepend https:// (or http:// for localhost/127.0.0.1) so fetch() never treats it as a relative path.
+  if (!cleaned.startsWith('/') && !/^https?:\/\//i.test(cleaned)) {
+    const isLocal = /^(localhost|127\.0\.0\.1)(:|\/|$)/i.test(cleaned);
+    cleaned = `${isLocal ? 'http' : 'https'}://${cleaned}`;
+  }
+
   if (cleaned.endsWith('/api/v1')) return cleaned;
   if (cleaned.endsWith('/api')) return `${cleaned}/v1`;
   return `${cleaned}/api/v1`;
