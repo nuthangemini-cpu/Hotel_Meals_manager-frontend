@@ -1,5 +1,12 @@
-export const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL?.replace(/\/+$/, '') || '/api/v1';
+export function normalizeApiBaseUrl(raw?: string): string {
+  const cleaned = (raw || '').trim().replace(/\/+$/, '');
+  if (!cleaned) return '/api/v1';
+  if (cleaned.endsWith('/api/v1')) return cleaned;
+  if (cleaned.endsWith('/api')) return `${cleaned}/v1`;
+  return `${cleaned}/api/v1`;
+}
+
+export const API_BASE_URL = normalizeApiBaseUrl(import.meta.env.VITE_API_BASE_URL);
 
 export class ApiError extends Error {
   status: number;
