@@ -464,7 +464,18 @@ export function HotelProvider({ children }: { children: React.ReactNode }) {
     async (selectedRole: UserRole, pin: string, username?: string) => {
       try {
         const res = await authApi.login(selectedRole, pin, username);
-        await hydrateWorkspace(res.user.role);
+        try {
+          await hydrateWorkspace(res.user.role);
+        } catch (hydrateErr) {
+          if (hydrateErr instanceof ApiError && (hydrateErr.status === 401 || hydrateErr.status === 403)) {
+            return {
+              ok: false,
+              error:
+                'Session cookie was not retained by your browser. Please enable cookies for this site and try again.',
+            };
+          }
+          throw hydrateErr;
+        }
         setRole(res.user.role);
         setIsSessionExpired(false);
         setIsNotFoundRoute(false);

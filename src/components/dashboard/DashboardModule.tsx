@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Area,
   AreaChart,
@@ -33,10 +33,11 @@ import {
 } from 'lucide-react';
 import { useHotel } from '../../context/HotelContext';
 import {
-  buildSevenDayForecast,
   buildSupplierComparisonMatrix,
   computePeriodFinancials,
 } from '../../lib/financeEngine';
+import { forecastApi } from '../../services/api/forecastApi';
+import type { ForecastDay } from '../../types/domain';
 import { addDaysISO, formatDisplayDate, formatINR, formatPercent, toISODate } from '../../lib/formatters';
 import { BlurText } from '../reactbits/BlurText';
 import CountUp from '../reactbits/CountUp';
@@ -363,8 +364,31 @@ export function DashboardModule() {
     return currentStats;
   }, [db, preset, range.end, currentStats]);
 
-  const forecastDays = useMemo(() => buildSevenDayForecast(db, todayISO), [db, todayISO]);
+  const [forecastDays, setForecastDays] = useState<ForecastDay[]>([]);
+  const [forecastStatus, setForecastStatus] = useState<string>('loading');
+
+  useEffect(() => {
+    let mounted = true;
+    setForecastStatus('loading');
+    forecastApi
+      .getSevenDayForecast()
+      .then((res) => {
+        if (!mounted) return;
+        setForecastDays(res.days);
+        setForecastStatus(res.confidence_status);
+      })
+      .catch(() => {
+        if (!mounted) return;
+        setForecastDays([]);
+        setForecastStatus('error');
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [db.bills.length, db.expenses.length]);
+
   const tomorrowForecast = forecastDays[0];
+  const tomorrowDateISO = tomorrowForecast?.date || addDaysISO(todayISO, 1);
   const supplierMatrix = useMemo(() => buildSupplierComparisonMatrix(db), [db]);
 
   const salesDelta = pctDeltaLabel(currentStats.netSales, previousStats.netSales);
@@ -818,38 +842,55 @@ export function DashboardModule() {
               <CalendarClock className="w-4 h-4 text-[#DFF3ED]" />
             </div>
             <p className="text-xs font-normal text-white/70 mt-0.5">
-              {formatDisplayDate(tomorrowForecast.date)}
+              {formatDisplayDate(tomorrowDateISO)}
             </p>
-            <p className="font-mono text-2xl sm:text-[28px] font-bold text-white mt-3 tabular-nums leading-tight">
-              <CountUp
-                to={tomorrowForecast.expected_sales}
-                duration={0.8}
-                trigger="load"
-                formatFn={(n) => formatINR(n)}
-              />
-            </p>
-            <p className="text-xs font-normal text-white/75 mt-1.5">
-              Est. <span className="font-mono font-semibold text-white">{tomorrowForecast.estimated_guests}</span> guests · {tomorrowForecast.confidence_note}
-            </p>
-            <div className="mt-4 pt-3 border-t border-white/15 space-y-2 text-xs">
-              <div className="flex justify-between">
-                <span className="font-normal text-white/75">Est. Ingredients</span>
-                <span className="font-mono font-semibold tabular-nums">
-                  {formatINR(tomorrowForecast.estimated_ingredient_expenses)}
-                </span>
+            {forecastStatus === 'loading' ? (
+              <p className="text-xs font-normal text-white/75 mt-4 leading-relaxed">
+                Calculating forecast from historical sales...
+              </p>
+            ) : forecastStatus === 'insufficient_data' || !tomorrowForecast || tomorrowForecast.expected_sales <= 0 ? (
+              <div className="mt-4 pt-3 border-t border-white/15 space-y-1.5">
+                <p className="text-sm font-semibold text-white">
+                  Insufficient data to generate forecast
+                </p>
+                <p className="text-xs font-normal text-white/75 leading-relaxed">
+                  More historical sales or operational data is required to project tomorrow&apos;s revenue, guests, and profit.
+                </p>
               </div>
-              <div className="flex justify-between">
-                <span className="font-normal text-white/75">Est. Profit</span>
-                <span className="font-mono tabular-nums font-bold text-[#DFF3ED]">
+            ) : (
+              <>
+                <p className="font-mono text-2xl sm:text-[28px] font-bold text-white mt-3 tabular-nums leading-tight">
                   <CountUp
-                    to={tomorrowForecast.expected_profit}
+                    to={tomorrowForecast.expected_sales}
                     duration={0.8}
                     trigger="load"
                     formatFn={(n) => formatINR(n)}
                   />
-                </span>
-              </div>
-            </div>
+                </p>
+                <p className="text-xs font-normal text-white/75 mt-1.5">
+                  Est. <span className="font-mono font-semibold text-white">{tomorrowForecast.estimated_guests}</span> guests · {tomorrowForecast.confidence_note}
+                </p>
+                <div className="mt-4 pt-3 border-t border-white/15 space-y-2 text-xs">
+                  <div className="flex justify-between">
+                    <span className="font-normal text-white/75">Est. Ingredients</span>
+                    <span className="font-mono font-semibold tabular-nums">
+                      {formatINR(tomorrowForecast.estimated_ingredient_expenses)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="font-normal text-white/75">Est. Profit</span>
+                    <span className="font-mono tabular-nums font-bold text-[#DFF3ED]">
+                      <CountUp
+                        to={tomorrowForecast.expected_profit}
+                        duration={0.8}
+                        trigger="load"
+                        formatFn={(n) => formatINR(n)}
+                      />
+                    </span>
+                  </div>
+                </div>
+              </>
+            )}
           </div>
           <Button
             size="sm"

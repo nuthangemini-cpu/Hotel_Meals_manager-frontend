@@ -417,40 +417,22 @@ export function buildSevenDayForecast(db: AppDatabase, todayISO = toISODate()): 
   const analytics = computePeriodFinancials(db, historyStart, todayISO, false);
   const activeDays = analytics.dailySeries.filter((d) => d.sales > 0);
 
-  const avgDailySales =
-    activeDays.length > 0
-      ? activeDays.reduce((s, d) => s + d.sales, 0) / activeDays.length
-      : 32000;
-  const avgDailyGuests =
-    activeDays.length > 0
-      ? activeDays.reduce((s, d) => s + d.guests, 0) / activeDays.length
-      : 68;
-  const foodRatio = analytics.netSales > 0 ? analytics.foodExpenses / analytics.netSales : 0.34;
-  const opExRatio = analytics.netSales > 0 ? analytics.operatingExpenses / analytics.netSales : 0.14;
+  if (activeDays.length === 0) {
+    return [];
+  }
 
-  // Deterministic day-of-week hospitality multiplier (Fri/Sat/Sun higher dining occupancy)
-  const dayMultipliers: Record<number, { mult: number; note: string }> = {
-    0: { mult: 1.14, note: 'Weekend family & brunch traffic' },
-    1: { mult: 0.88, note: 'Standard corporate check-in day' },
-    2: { mult: 0.94, note: 'Mid-week business occupancy' },
-    3: { mult: 0.98, note: 'Steady corporate lunch & dinner' },
-    4: { mult: 1.04, note: 'Peak mid-week room service demand' },
-    5: { mult: 1.18, note: 'Friday evening dining surge' },
-    6: { mult: 1.24, note: 'Saturday full-house leisure & dining' },
-  };
+  const avgDailySales = activeDays.reduce((s, d) => s + d.sales, 0) / activeDays.length;
+  const avgDailyGuests = activeDays.reduce((s, d) => s + d.guests, 0) / activeDays.length;
+  const foodRatio = analytics.netSales > 0 ? analytics.foodExpenses / analytics.netSales : 0;
+  const opExRatio = analytics.netSales > 0 ? analytics.operatingExpenses / analytics.netSales : 0;
 
   const forecast: ForecastDay[] = [];
   for (let i = 1; i <= 7; i += 1) {
     const targetISO = addDaysISO(todayISO, i);
-    const [y, m, d] = targetISO.split('-').map(Number);
-    const dt = new Date(y, m - 1, d);
-    const dow = dt.getDay();
-    const profile = dayMultipliers[dow] || { mult: 1, note: 'Baseline demand' };
-
-    const estimatedGuests = Math.max(12, Math.round(avgDailyGuests * profile.mult));
-    const expectedSales = round2(avgDailySales * profile.mult);
-    const estimatedIngredientExpenses = round2(expectedSales * Math.min(0.45, Math.max(0.24, foodRatio)));
-    const estimatedOperatingExpenses = round2(expectedSales * Math.min(0.25, Math.max(0.08, opExRatio)));
+    const estimatedGuests = Math.max(0, Math.round(avgDailyGuests));
+    const expectedSales = round2(avgDailySales);
+    const estimatedIngredientExpenses = round2(expectedSales * foodRatio);
+    const estimatedOperatingExpenses = round2(expectedSales * opExRatio);
     const estimatedTotalExpenses = round2(estimatedIngredientExpenses + estimatedOperatingExpenses);
     const expectedProfit = round2(expectedSales - estimatedTotalExpenses);
 
@@ -463,7 +445,7 @@ export function buildSevenDayForecast(db: AppDatabase, todayISO = toISODate()): 
       estimated_operating_expenses: estimatedOperatingExpenses,
       estimated_total_expenses: estimatedTotalExpenses,
       expected_profit: expectedProfit,
-      confidence_note: profile.note,
+      confidence_note: `Based on ${activeDays.length}-day historical average`,
     });
   }
 

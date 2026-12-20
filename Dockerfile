@@ -7,14 +7,16 @@ RUN if [ -f package-lock.json ]; then npm ci --legacy-peer-deps; else npm instal
 
 COPY . .
 
-ARG VITE_API_BASE_URL
+ARG VITE_API_BASE_URL=/api/v1
 ENV VITE_API_BASE_URL=${VITE_API_BASE_URL}
 
 RUN npm run build
 
 FROM nginx:1.27-alpine AS runtime
 
-ENV PORT=80
+ENV PORT=80 \
+    BACKEND_URL=https://hotelmealsmanager-backend-production.up.railway.app \
+    NGINX_ENVSUBST_FILTER="^(PORT|BACKEND_URL)$"
 
 COPY --from=builder /app/dist /usr/share/nginx/html
 COPY nginx.conf.template /etc/nginx/templates/default.conf.template
